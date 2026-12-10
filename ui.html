@@ -75,6 +75,14 @@
   #bulk .sp{flex:1}
   #bulk button.danger{color:#fff;background:var(--warn);border-color:var(--warn);font-weight:600}
   #bulk button:disabled{opacity:.4;cursor:default}
+  #dlg{position:fixed;inset:0;background:rgba(29,29,31,.35);display:none;align-items:center;justify-content:center;z-index:10}
+  #dlg.on{display:flex}
+  #dlg .box{background:#fff;border-radius:14px;padding:22px 24px 18px;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+  #dlg .msg{white-space:pre-line;margin-bottom:16px;font-size:15px}
+  #dlg .msg b{display:block;font-size:16px;margin-bottom:6px}
+  #dlg label{font-size:13px;color:var(--mute);margin-bottom:18px}
+  #dlg label input{accent-color:var(--acc);width:16px;height:16px}
+  #dlg .btns{display:flex;justify-content:flex-end;gap:10px}
   footer{margin:40px 36px;color:var(--mute);font-size:12px;display:flex;justify-content:space-between}
   footer button{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer}
 </style>
@@ -125,6 +133,9 @@
   <span id="bmsg" style="width:100%;font-size:13px;color:var(--mute)"></span>
 </div>
 <div id="zoom"><img></div>
+<div id="dlg"><div class="box"><div class="msg"></div>
+  <label><input type="checkbox" id="dlgskip"> <span id="dlgskipt"></span></label>
+  <div class="btns"><button class="btn" id="dlgno"></button><button class="btn primary" id="dlgok"></button></div></div></div>
 <footer><span id="foot"></span><button id="quit" data-t="quit"></button></footer>
 
 <script>
@@ -163,6 +174,7 @@ const T = {
     largest: 'largest resolution', simTag: 'similar, not identical',
     reveal: {mac: 'Finder', win: 'Explorer', linux: 'Folder'}, open: 'Open', trash: {mac: 'Trash', win: 'Recycle Bin', linux: 'Trash'},
     trashAsk: name => `Move “${name}” to the trash?`,
+    dontAsk: 'Don’t ask again this session', ok: 'OK', cancelBtn: 'Cancel',
     select: 'select', selCount: n => `${n} selected`, selAll: 'select all', selNone: 'select none',
     bulkTrash: n => `Delete all (${n})`, bulkMove: n => `Move all … (${n})`,
     bulkTrashAsk: n => `Move ${n} ${n === 1 ? 'file' : 'files'} to the trash?\n\nYou can get them back from the trash at any time.`,
@@ -205,6 +217,7 @@ const T = {
     largest: 'größte Auflösung', simTag: 'ähnlich, nicht identisch',
     reveal: {mac: 'Finder', win: 'Explorer', linux: 'Ordner'}, open: 'Öffnen', trash: {mac: 'Papierkorb', win: 'Papierkorb', linux: 'Papierkorb'},
     trashAsk: name => `„${name}“ in den Papierkorb legen?`,
+    dontAsk: 'In dieser Sitzung nicht mehr fragen', ok: 'OK', cancelBtn: 'Abbrechen',
     select: 'auswählen', selCount: n => `${n} ausgewählt`, selAll: 'alle auswählen', selNone: 'keine auswählen',
     bulkTrash: n => `Alle löschen (${n})`, bulkMove: n => `Alle verschieben … (${n})`,
     bulkTrashAsk: n => `${n} ${n === 1 ? 'Datei' : 'Dateien'} in den Papierkorb legen?\n\nDu kannst sie jederzeit aus dem Papierkorb zurückholen.`,
@@ -361,7 +374,7 @@ function showResult(res) {
       it.querySelector('img').onclick = () => { $('#zoom img').src = `/thumb?k=${m.thumb}`; $('#zoom').style.display = 'flex'; };
       it.querySelectorAll('.acts button').forEach(b => b.onclick = async () => {
         const a = b.dataset.a;
-        if (a === 'trash' && !confirm(L.trashAsk(name))) return;
+        if (a === 'trash' && !await ask(L.trashAsk(name), 'trash')) return;
         const r = await post('/' + a, {path: m.path});
         if (r.error) alert(L.err[r.error] || r.error); else if (a === 'trash') { m.trashed = true; it.classList.add('gone'); drawBulk(); }
       });
@@ -370,6 +383,30 @@ function showResult(res) {
     box.appendChild(el);
   });
   drawBulk();
+}
+
+// ------------------------------------------------------------------ confirm dialog
+// own dialog instead of confirm(): has a "don't ask again this session" tick box
+// (remembered in sessionStorage, i.e. until this browser tab is closed)
+function ask(text, key) {
+  if (sessionStorage.getItem('it_noask_' + key)) return Promise.resolve(true);
+  const [head, ...rest] = text.split('\n');
+  const m = $('#dlg .msg'); m.innerHTML = '<b></b><span></span>';
+  m.querySelector('b').textContent = head; m.querySelector('span').textContent = rest.join('\n').trim();
+  $('#dlgskipt').textContent = L.dontAsk; $('#dlgskip').checked = false;
+  $('#dlgok').textContent = L.ok; $('#dlgno').textContent = L.cancelBtn;
+  $('#dlg').classList.add('on'); $('#dlgok').focus();
+  return new Promise(res => {
+    const done = v => {
+      $('#dlg').classList.remove('on'); document.removeEventListener('keydown', key_);
+      if (v && $('#dlgskip').checked) sessionStorage.setItem('it_noask_' + key, '1');
+      res(v);
+    };
+    const key_ = e => { if (e.key === 'Escape') done(false); };
+    document.addEventListener('keydown', key_);
+    $('#dlgok').onclick = () => done(true); $('#dlgno').onclick = () => done(false);
+    $('#dlg').onclick = e => { if (e.target.id === 'dlg') done(false); };
+  });
 }
 
 // ------------------------------------------------------------------ bulk actions
@@ -393,8 +430,8 @@ async function bulk(action) {
   let target = null;
   if (action === 'move') {
     target = (await post('/choose', {lang, target: true})).path;
-    if (!target || !confirm(L.bulkMoveAsk(list.length, homeShort(target)))) return;
-  } else if (!confirm(L.bulkTrashAsk(list.length))) return;
+    if (!target || !await ask(L.bulkMoveAsk(list.length, homeShort(target)), 'move')) return;
+  } else if (!await ask(L.bulkTrashAsk(list.length), 'trash')) return;
   $('#btrash').disabled = $('#bmove').disabled = true;
   const r = await post('/bulk', {action, paths: list.map(m => m.path), target});
   if (r.error) { alert(L.err[r.error] || r.error); return drawBulk(); }

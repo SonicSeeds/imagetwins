@@ -673,7 +673,8 @@ def main():
         import urllib.request
         st = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=1))
         if st.get("here") == HERE:
-            webbrowser.open(f"http://127.0.0.1:{port}/")
+            if "--no-browser" not in sys.argv:
+                webbrowser.open(f"http://127.0.0.1:{port}/")
             return
         # an older copy from another folder (e.g. moved or renamed) -> stop it, start fresh
         req = urllib.request.Request(f"http://127.0.0.1:{port}/quit", data=b"{}", method="POST",
