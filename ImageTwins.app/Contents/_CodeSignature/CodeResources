@@ -4,17 +4,13 @@
 <dict>
 	<key>files</key>
 	<dict>
-		<key>Resources/Assets.car</key>
-		<data>
-		eW6w8QqIr7jNAjxtch9MY/ppZuA=
-		</data>
 		<key>Resources/Scripts/main.scpt</key>
 		<data>
 		r1dNrYa16QnNwqwnYcJpRoG70Qs=
 		</data>
 		<key>Resources/applet.icns</key>
 		<data>
-		sINd6lbiqHD5dL8c6u79cFvVXhw=
+		P1X1zLqxv1Bu7C9J/jOwwTOkxq8=
 		</data>
 		<key>Resources/applet.rsrc</key>
 		<data>
@@ -23,17 +19,6 @@
 	</dict>
 	<key>files2</key>
 	<dict>
-		<key>Resources/Assets.car</key>
-		<dict>
-			<key>hash</key>
-			<data>
-			eW6w8QqIr7jNAjxtch9MY/ppZuA=
-			</data>
-			<key>hash2</key>
-			<data>
-			WwOPCDI+0scadm/UjmU46ZPp9SpafTRKbykxQ20eADo=
-			</data>
-		</dict>
 		<key>Resources/Scripts/main.scpt</key>
 		<dict>
 			<key>hash</key>
@@ -49,11 +34,11 @@
 		<dict>
 			<key>hash</key>
 			<data>
-			sINd6lbiqHD5dL8c6u79cFvVXhw=
+			P1X1zLqxv1Bu7C9J/jOwwTOkxq8=
 			</data>
 			<key>hash2</key>
 			<data>
-			J7weZ6vlnv9r32tS5HFcyuPXl2StdDnfepLxAixlryk=
+			Q5082KwkH4Mir5pERJH4p1iXS9FDN7jr2M5BOdZsuzQ=
 			</data>
 		</dict>
 		<key>Resources/applet.rsrc</key>
