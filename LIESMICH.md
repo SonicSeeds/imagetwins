@@ -19,7 +19,8 @@ Ordner hinzufügen (wird gemerkt), dann das Suchbild oder -video **einfach ins F
 1. „+ Ordner hinzufügen“ (mehrere möglich)
 2. „Alle Doppelten suchen“
 3. Gruppen ansehen: Finder/Explorer · Öffnen · Papierkorb (verschiebt nur, nichts wird endgültig gelöscht)
-4. Aufräumen: Treffer ankreuzen, dann unten **Alle löschen** (in den Papierkorb) oder **Alle verschieben …** (Zielordner wählen). Bei „Alle Doppelten suchen“ bleibt die Datei mit der größten Auflösung jeder Gruppe automatisch abgewählt.
+4. Mehrere Suchbilder: Einfach 5, 10 oder mehr Bilder gleichzeitig ins Fenster ziehen oder auswählen. Jedes bekommt seine eigene Trefferliste; mit „+ weitere“ kommen noch Bilder dazu.
+5. Aufräumen: Treffer ankreuzen, dann unten **Alle löschen** (in den Papierkorb) oder **Alle verschieben …** (Zielordner wählen). Bei „Alle Doppelten suchen“ bleibt die Datei mit der größten Auflösung jeder Gruppe automatisch abgewählt.
 
 ## Gut zu wissen
 

@@ -263,15 +263,22 @@ def kind_of(path):
     return "video" if ext in VID_EXT else "image"
 
 
-def run_scan(folders, include_video, similar, threshold, min_kb, ref=None):
+def run_scan(folders, include_video, similar, threshold, min_kb, refs=None):
     STATE.update(running=True, done=0, total=0, result=None, errors=0, cancel=False, videosSkipped=0)
     try:
-        ref_item = None
-        if ref:
+        ref_items = []
+        if refs:
             STATE["phase"] = "ref"
-            st = os.stat(ref)
-            ref_item = {"path": ref, "kind": kind_of(ref), "size": st.st_size, "mtime": st.st_mtime,
-                        **fingerprint(ref, kind_of(ref))}
+            for ref in refs:   # one or several search images
+                try:
+                    st = os.stat(ref)
+                    ref_items.append({"path": ref, "kind": kind_of(ref), "size": st.st_size,
+                                      "mtime": st.st_mtime, **fingerprint(ref, kind_of(ref))})
+                except Exception:
+                    STATE["errors"] += 1
+            if not ref_items:
+                STATE["phase"] = "error:search image unreadable"
+                return
         files = collect(folders, include_video, min_kb)
         # same file reached via several chosen folders counts once
         seen, uniq = set(), []
@@ -312,8 +319,8 @@ def run_scan(folders, include_video, similar, threshold, min_kb, ref=None):
 
         items = [it for it in items if it]
         STATE["phase"] = "compare"
-        if ref_item:
-            return finish_ref(ref_item, items, similar, threshold)
+        if refs:
+            return finish_refs(ref_items, items, similar, threshold)
         n = len(items)
         uf = UF(n)
         if n > 1:
@@ -372,8 +379,15 @@ def card(it, base):
             "w": it["w"], "h": it["h"], "thumb": it["thumb"], "dist": d, "same": d <= 4 and td <= 6}
 
 
-def finish_ref(ref, items, similar, threshold):
-    """Only matches for one specific search image."""
+def finish_refs(refs, items, similar, threshold):
+    """Matches for one or several search images: one hit list per search image."""
+    STATE["result"] = {"refs": [card(r, r) for r in refs],
+                       "groups": [match_ref(r, items, similar, threshold) for r in refs],
+                       "scanned": len(items), "similar": similar}
+    STATE["phase"] = "done"
+
+
+def match_ref(ref, items, similar, threshold):
     limit = threshold if similar else 4
     ref_real = os.path.realpath(ref["path"])
     ra = ref["w"] / max(1, ref["h"])
@@ -388,9 +402,7 @@ def finish_ref(ref, items, similar, threshold):
             continue
         hits.append(c)
     hits.sort(key=lambda c: (c["dist"], -(c["w"] * c["h"])))
-    STATE["result"] = {"groups": [hits] if hits else [], "scanned": len(items), "similar": similar,
-                       "ref": card(ref, ref)}
-    STATE["phase"] = "done"
+    return hits
 
 
 # ---------------------------------------------------------------- platform helpers
@@ -410,30 +422,34 @@ root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
 if sys.argv[1] == "folder":
     p = filedialog.askdirectory(title=sys.argv[2])
 else:
-    p = filedialog.askopenfilename(title=sys.argv[2], filetypes=[
+    p = "\n".join(filedialog.askopenfilenames(title=sys.argv[2], filetypes=[
         ("Images & videos", "*.jpg *.jpeg *.png *.gif *.bmp *.tif *.tiff *.webp *.heic *.heif *.avif "
-                            "*.mp4 *.mov *.m4v *.avi *.mkv *.webm"), ("All files", "*.*")])
+                            "*.mp4 *.mov *.m4v *.avi *.mkv *.webm"), ("All files", "*.*")]) or ())
 print(p or "")
 """
 
 
 def pick(kind, de):
-    """Native dialog to choose a folder ('folder' / 'target') or a file ('file'). Returns a path or None."""
+    """Native dialog to choose a folder ('folder' / 'target': path or None) or files ('file': list of paths)."""""
     if kind == "target":
         title = "Zielordner wählen – dorthin werden die Dateien verschoben" if de \
             else "Choose the destination folder for the files"
     elif kind == "folder":
         title = "Ordner zum Durchsuchen wählen" if de else "Choose a folder to search"
     else:
-        title = "Welches Bild oder Video suchst du?" if de else "Which image or video are you looking for?"
+        title = "Welche Bilder suchst du? (mehrere möglich)" if de \
+            else "Which images are you looking for? (you can pick several)"
     if IS_MAC:
         if kind in ("folder", "target"):
             prompt = title
             code, out, _ = osa(f'POSIX path of (choose folder with prompt "{prompt}")')
             return out.rstrip("/") if code == 0 and out else None
-        code, out, _ = osa(f'POSIX path of (choose file with prompt "{title}" '
-                           'of type {"public.image", "public.movie"})')
-        return out if code == 0 and out else None
+        code, out, _ = osa(f'set fs to (choose file with prompt "{title}" '
+                           'of type {"public.image", "public.movie"} with multiple selections allowed)\n'
+                           'set out to ""\n'
+                           'repeat with f in fs\n set out to out & POSIX path of f & linefeed\nend repeat\n'
+                           'return out')
+        return [x for x in out.splitlines() if x] if code == 0 else []
     # Windows / Linux: tkinter dialog in its own process (Tk wants the main thread)
     exe = sys.executable
     if IS_WIN and exe.lower().endswith("pythonw.exe"):
@@ -441,6 +457,8 @@ def pick(kind, de):
         exe = exe if os.path.exists(exe) else sys.executable
     r = run([exe, "-c", _TK_DIALOG, "file" if kind == "file" else "folder", title], capture_output=True, text=True)
     out = r.stdout.strip()
+    if kind == "file":
+        return [os.path.normpath(x) for x in out.splitlines() if x.strip()]
     return os.path.normpath(out) if out else None
 
 
@@ -497,9 +515,13 @@ def move_to(path, target):
 
 
 def result_cards():
-    """All file cards of the current result, keyed by path (only these may be bulk-changed)."""
-    res = STATE["result"] or {}
-    return {c["path"]: c for g in res.get("groups", []) for c in g}
+    """All file cards of the current result, keyed by path (only these may be bulk-changed).
+    A file can show up under several search images, so each path maps to a list of cards."""
+    res, out = STATE["result"] or {}, {}
+    for g in res.get("groups", []):
+        for c in g:
+            out.setdefault(c["path"], []).append(c)
+    return out
 
 
 # ---------------------------------------------------------------- http
@@ -570,8 +592,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/upload":
             # search image dropped into the window
             name = os.path.basename(urllib.parse.unquote(self.headers.get("X-Filename", "image.jpg"))) or "image.jpg"
-            d = os.path.join(SUPPORT, "search-image")
-            shutil.rmtree(d, ignore_errors=True)
+            # each upload gets its own sub folder, so several search images can coexist
+            d = os.path.join(SUPPORT, "search-image", hashlib.sha1(os.urandom(16)).hexdigest()[:12])
             os.makedirs(d)
             dest = os.path.join(d, name)
             with open(dest, "wb") as f:
@@ -579,7 +601,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"path": dest, "uploaded": True})
         data = json.loads(raw or b"{}")
         if p == "/choosefile":
-            return self.send(200, {"path": pick("file", data.get("lang") == "de")})
+            return self.send(200, {"paths": pick("file", data.get("lang") == "de")})
+        if p == "/clearrefs":
+            shutil.rmtree(os.path.join(SUPPORT, "search-image"), ignore_errors=True)
+            return self.send(200, {"ok": True})
         if p == "/choose":
             kind = "target" if data.get("target") else "folder"
             return self.send(200, {"path": pick(kind, data.get("lang") == "de")})
@@ -592,7 +617,8 @@ class H(BaseHTTPRequestHandler):
             threading.Thread(target=run_scan, daemon=True, args=(
                 folders, bool(data.get("video", True)), bool(data.get("similar", False)),
                 int(data.get("threshold", 10)), int(data.get("minkb", 0)),
-                data.get("ref") if data.get("ref") and os.path.isfile(data.get("ref")) else None)).start()
+                [r for r in (data.get("refs") or ([data["ref"]] if data.get("ref") else []))
+                 if isinstance(r, str) and os.path.isfile(r)] or None)).start()
             return self.send(200, {"ok": True})
         if p == "/cancel":
             STATE["cancel"] = True
@@ -613,7 +639,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/bulk":
             # trash or move several result files at once
             action, cards = data.get("action"), result_cards()
-            paths = [x for x in data.get("paths", []) if x in cards]
+            paths = list(dict.fromkeys(x for x in data.get("paths", []) if x in cards))
             target = data.get("target") or ""
             if action == "move" and not os.path.isdir(target):
                 return self.send(400, {"error": "nofolder"})
@@ -633,7 +659,8 @@ class H(BaseHTTPRequestHandler):
                         done.append({"path": path})
                     elif action == "move":
                         new = move_to(path, target)
-                        cards[path]["path"] = new
+                        for c in cards[path]:
+                            c["path"] = new
                         done.append({"path": path, "new": new})
                 except Exception as e:  # noqa
                     failed.append({"path": path, "error": str(e)})
@@ -683,6 +710,7 @@ def main():
         time.sleep(0.5)
     except Exception:
         pass
+    shutil.rmtree(os.path.join(SUPPORT, "search-image"), ignore_errors=True)   # leftovers of last time
     srv = Server(("127.0.0.1", 0), H)
     port = srv.server_address[1]
     with open(PORT_FILE, "w", encoding="utf-8") as f:

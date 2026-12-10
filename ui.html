@@ -54,6 +54,10 @@
   .ref .pv{width:96px;height:72px;border-radius:8px;background:#e9e6e0 center/contain no-repeat;flex:0 0 96px;display:flex;align-items:center;justify-content:center;color:#a39d93;font-size:28px}
   .ref .txt{flex:1}
   .ref .txt b{display:block}
+  .strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .strip .rt{position:relative;width:72px;height:54px;border-radius:7px;background:#e9e6e0 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#a39d93;font-size:20px}
+  .strip .rt button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--mute);font-size:13px;line-height:16px;padding:0;cursor:pointer}
+  .refhead .cnt2{margin-left:auto;color:var(--mute);font-size:13px}
   .ref .txt span{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
   .refhead{margin:14px 36px 0;display:flex;gap:16px;align-items:center;background:#eef3f1;border:1px solid #d6e3de;border-radius:14px;padding:12px 16px}
   .refhead img{width:120px;height:90px;object-fit:contain;background:#e9e6e0;border-radius:8px}
@@ -96,8 +100,9 @@
 <div class="panel">
   <div class="ref" id="ref">
     <div class="pv" id="refpv">?</div>
-    <div class="txt"><b id="reft"></b><span id="refs"></span></div>
+    <div class="txt"><b id="reft"></b><span id="refs"></span><div class="strip" id="refstrip" style="display:none"></div></div>
     <button class="btn" id="pick" data-t="pick"></button>
+    <button class="btn" id="more" style="display:none" data-t="more"></button>
     <button class="btn" id="clear" style="display:none" data-t="clear"></button>
   </div>
   <div style="font-size:13px;color:var(--mute);margin-bottom:8px" data-t="where"></div>
@@ -146,11 +151,16 @@ const T = {
   en: {
     title: 'ImageTwins',
     tagline: 'Finds images and video start frames that look the same – no matter what they are called or how big the file is.',
-    dropTitle: 'Drop a search image here',
-    dropHint: 'Drag an image or video anywhere into this window – the search for its twins starts right away. Without a search image, “Find all duplicates” lists every duplicate.',
+    dropTitle: 'Drop search images here',
+    dropHint: 'Drag one or several images or videos anywhere into this window – the search for their twins starts right away. Without a search image, “Find all duplicates” lists every duplicate.',
     searching: name => 'Searching for: ' + name,
     searchingHint: 'Showing every file in your folders that looks exactly like it.',
-    pick: 'Choose image', clear: '× remove',
+    pick: 'Choose images', more: '+ more', clear: '× remove all',
+    searchingN: n => `Searching for ${n} images`,
+    searchingHintN: 'Every file that looks like one of them is shown under its search image.',
+    goRefN: n => `Find these ${n} images`,
+    multiSum: (k, n, t) => `${k} search images · ${t} ${t === 1 ? 'match' : 'matches'} · ${n} files checked`,
+    refSubN: name => `search image: ${name}`,
     where: 'Where should I look?', noFolder: 'No folder chosen yet', add: '+ Add folder', removeFolder: 'remove',
     video: 'Include videos (start frame)', small: 'Ignore tiny images under 15 KB (icons)',
     similar: 'Also find <b>similar</b> images (e.g. retouched, edited)',
@@ -189,11 +199,16 @@ const T = {
   de: {
     title: 'ImageTwins',
     tagline: 'Findet Bilder und Video-Startbilder, die gleich aussehen – egal wie sie heißen oder wie groß die Datei ist.',
-    dropTitle: 'Suchbild hierher ziehen',
-    dropHint: 'Zieh ein Bild oder Video irgendwo ins Fenster – die Suche nach Zwillingen startet sofort. Ohne Suchbild zeigt „Alle Doppelten suchen“ alle Doppelten.',
+    dropTitle: 'Suchbilder hierher ziehen',
+    dropHint: 'Zieh ein oder mehrere Bilder oder Videos irgendwo ins Fenster – die Suche nach Zwillingen startet sofort. Ohne Suchbild zeigt „Alle Doppelten suchen“ alle Doppelten.',
     searching: name => 'Gesucht wird: ' + name,
     searchingHint: 'Ich zeige dir alle Dateien in den Ordnern, die genauso aussehen.',
-    pick: 'Bild wählen', clear: '× entfernen',
+    pick: 'Bilder wählen', more: '+ weitere', clear: '× alle entfernen',
+    searchingN: n => `Gesucht werden ${n} Bilder`,
+    searchingHintN: 'Alles, was einem davon gleicht, erscheint unter dem jeweiligen Suchbild.',
+    goRefN: n => `Diese ${n} Bilder suchen`,
+    multiSum: (k, n, t) => `${k} Suchbilder · ${t} Treffer · ${n} Dateien angeschaut`,
+    refSubN: name => `gesucht: ${name}`,
     where: 'Wo soll gesucht werden?', noFolder: 'Noch kein Ordner gewählt', add: '+ Ordner hinzufügen', removeFolder: 'entfernen',
     video: 'Videos einbeziehen (Startbild)', small: 'Mini-Bilder unter 15 KB ignorieren (Icons)',
     similar: 'Auch <b>ähnliche</b> Bilder finden (z. B. retuschiert, nachbearbeitet)',
@@ -232,7 +247,7 @@ const T = {
 };
 let lang = localStorage.getItem('it_lang') || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en');
 let L = T[lang];
-let platform = 'mac', lastResult = null, lastStatus = null, refPath = null, refName = '', refPreview = null;
+let platform = 'mac', lastResult = null, lastStatus = null;
 
 function applyLang() {
   L = T[lang]; document.documentElement.lang = lang; localStorage.setItem('it_lang', lang);
@@ -265,44 +280,70 @@ function drawFolders() {
 }
 $('#add').onclick = async () => {
   const r = await post('/choose', {lang});
-  if (r.path && !folders.includes(r.path)) { folders.push(r.path); drawFolders(); if (refPath) $('#go').click(); }
+  if (r.path && !folders.includes(r.path)) { folders.push(r.path); drawFolders(); if (refs.length) $('#go').click(); }
 };
 const thrLabel = () => { $('#thrv').textContent = L.thr(+$('#thr').value); };
 $('#thr').oninput = thrLabel;
 $('#similar').onchange = () => $('#sl').classList.toggle('on', $('#similar').checked);
 
-// ------------------------------------------------------------------ search image
+// ------------------------------------------------------------------ search images (one or several)
+// refs: [{path, name, preview}] – dropping or choosing replaces the list, "+ more" adds to it
+let refs = [];
+const IMG_RX = /\.(jpe?g|png|gif|bmp|tiff?|webp|heic|heif|avif|dng|cr2|cr3|nef|arw|raf|mov|mp4|m4v|avi|mkv|webm)$/i;
 function drawRef() {
-  $('#clear').style.display = refPath ? '' : 'none';
-  $('#reft').textContent = refPath ? L.searching(refName) : L.dropTitle;
-  $('#refs').textContent = refPath ? L.searchingHint : L.dropHint;
-  $('#refpv').style.backgroundImage = refPreview ? `url(${refPreview})` : '';
-  $('#refpv').textContent = refPath ? (refPreview ? '' : '✓') : '?';
-  $('#go').textContent = refPath ? L.goRef : L.goAll;
+  const n = refs.length;
+  $('#clear').style.display = n ? '' : 'none';
+  $('#more').style.display = n ? '' : 'none';
+  $('#reft').textContent = !n ? L.dropTitle : n === 1 ? L.searching(refs[0].name) : L.searchingN(n);
+  $('#refs').textContent = n ? (n === 1 ? L.searchingHint : L.searchingHintN) : L.dropHint;
+  $('#refpv').style.display = n ? 'none' : '';
+  const strip = $('#refstrip'); strip.innerHTML = ''; strip.style.display = n ? '' : 'none';
+  refs.forEach((r, i) => {
+    const t = document.createElement('div'); t.className = 'rt'; t.title = r.name;
+    if (r.preview) t.style.backgroundImage = `url("${r.preview}")`; else t.textContent = '✓';
+    const x = document.createElement('button'); x.textContent = '×'; x.title = L.removeFolder;
+    x.onclick = () => { refs.splice(i, 1); drawRef(); };
+    t.appendChild(x); strip.appendChild(t);
+  });
+  $('#go').textContent = !n ? L.goAll : n === 1 ? L.goRef : L.goRefN(n);
 }
-function setRef(path, name, preview) { refPath = path; refName = name || ''; refPreview = preview || null; drawRef(); }
-$('#pick').onclick = async () => { const r = await post('/choosefile', {lang}); if (r.path) setRef(r.path, baseName(r.path), null); };
-$('#clear').onclick = () => setRef(null);
-async function takeFile(f) {
-  if (!f || !/^(image|video)\//.test(f.type) && !/\.(heic|heif|dng|cr2|cr3|nef|arw|raf|mov|mp4|m4v)$/i.test(f.name)) {
-    $('#status').textContent = L.notImage; return;
-  }
-  $('#status').textContent = L.taking;
-  const r = await fetch('/upload', {method: 'POST', headers: {'X-Filename': encodeURIComponent(f.name)}, body: f}).then(r => r.json());
-  setRef(r.path, f.name, f.type.startsWith('image/') ? URL.createObjectURL(f) : null);
+function startIfReady() {
+  if (!refs.length) return;
   if (folders.length) $('#go').click();   // start searching for twins right away
   else $('#status').textContent = L.needFolder;
 }
+async function choose(add) {
+  const r = await post('/choosefile', {lang});
+  const list = (r.paths || []).map(p => ({path: p, name: baseName(p), preview: null}));
+  if (!list.length) return;
+  refs = add ? refs.concat(list.filter(x => !refs.some(y => y.path === x.path))) : list;
+  drawRef(); startIfReady();
+}
+$('#pick').onclick = () => choose(false);
+$('#more').onclick = () => choose(true);
+$('#clear').onclick = () => { refs = []; post('/clearrefs'); drawRef(); };
+async function takeFiles(fileList) {
+  const files = [...fileList].filter(f => /^(image|video)\//.test(f.type) || IMG_RX.test(f.name));
+  if (!files.length) { $('#status').textContent = L.notImage; return; }
+  $('#status').textContent = L.taking;
+  await post('/clearrefs');
+  const list = [];
+  for (const f of files) {
+    const r = await fetch('/upload', {method: 'POST', headers: {'X-Filename': encodeURIComponent(f.name)}, body: f}).then(r => r.json());
+    list.push({path: r.path, name: f.name, preview: f.type.startsWith('image/') ? URL.createObjectURL(f) : null});
+  }
+  refs = list; drawRef(); startIfReady();
+}
 ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('#ref').classList.add('over'); }));
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#ref').classList.remove('over'); });
-document.addEventListener('drop', e => { e.preventDefault(); $('#ref').classList.remove('over'); takeFile(e.dataTransfer.files[0]); });
+document.addEventListener('drop', e => { e.preventDefault(); $('#ref').classList.remove('over'); takeFiles(e.dataTransfer.files); });
 
 // ------------------------------------------------------------------ scan
 $('#go').onclick = async () => {
   if (!folders.length) { $('#status').textContent = L.addFirst; return; }
   $('#groups').innerHTML = ''; $('#summary').textContent = ''; lastResult = null; delete $('#bmsg').dataset.keep; drawBulk();
   const r = await post('/scan', {folders, video: $('#video').checked, similar: $('#similar').checked,
-    threshold: +$('#thr').value, minkb: $('#small').checked ? 15 : 0, ref: refPath});
+    threshold: +$('#thr').value, minkb: $('#small').checked ? 15 : 0, refs: refs.map(r => r.path)});
   if (r.error) { $('#status').textContent = L.err[r.error] || r.error; return; }
   poll();
 };
@@ -333,26 +374,34 @@ const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3
 const fmtDate = t => new Date(t * 1000).toLocaleDateString(L.locale);
 
 function showResult(res) {
-  if (res !== lastResult) (res.groups || []).forEach(g => g.forEach((m, mi) => { if (m.sel === undefined) m.sel = !!res.ref || mi > 0; }));
+  const isRef = !!res.refs;
+  if (isRef) {   // chosen (not dropped) search images get their preview from the result
+    let changed = false;
+    res.refs.forEach(r => refs.forEach(x => { if (x.path === r.path && !x.preview) { x.preview = '/thumb?k=' + r.thumb; changed = true; } }));
+    if (changed) drawRef();
+  }
+  if (res !== lastResult) (res.groups || []).forEach(g => g.forEach((m, mi) => { if (m.sel === undefined) m.sel = isRef || mi > 0; }));
   lastResult = res;
   const g = res.groups || [];
   const dupes = g.reduce((a, m) => a + m.length - 1, 0);
-  $('#summary').textContent = g.length && !res.ref ? L.summary(res.scanned, g.length, dupes) : '';
+  const total = new Set(g.flat().map(m => m.path)).size;
+  $('#summary').textContent = isRef ? (res.refs.length > 1 ? L.multiSum(res.refs.length, res.scanned, total) : '')
+    : (g.length ? L.summary(res.scanned, g.length, dupes) : '');
   const box = $('#groups'); box.innerHTML = '';
-  if (res.ref) {
-    const n = g.length ? g[0].length : 0;
-    const h = document.createElement('div'); h.className = 'refhead';
-    h.innerHTML = `<img src="/thumb?k=${res.ref.thumb}"><div><b class="rh1" style="font-size:17px"></b><div class="rh2" style="color:var(--mute);font-size:13px"></div></div>`;
-    h.querySelector('.rh1').textContent = L.hits(n);
-    h.querySelector('.rh2').textContent = L.refSub(res.scanned, baseName(res.ref.path));
-    box.appendChild(h);
-    if (!n) return drawBulk();
-  }
-  if (!g.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = L.none(res.similar, res.scanned); box.appendChild(e); return drawBulk(); }
+  if (!isRef && !g.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = L.none(res.similar, res.scanned); box.appendChild(e); return drawBulk(); }
   g.forEach((members, gi) => {
+    if (isRef) {
+      const ref = res.refs[gi], n = members.length;
+      const h = document.createElement('div'); h.className = 'refhead';
+      h.innerHTML = `<img src="/thumb?k=${ref.thumb}"><div><b class="rh1" style="font-size:17px"></b><div class="rh2" style="color:var(--mute);font-size:13px"></div></div>`;
+      h.querySelector('.rh1').textContent = L.hits(n);
+      h.querySelector('.rh2').textContent = res.refs.length > 1 ? L.refSubN(baseName(ref.path)) : L.refSub(res.scanned, baseName(ref.path));
+      box.appendChild(h);
+      if (!n) return;
+    }
     const el = document.createElement('div'); el.className = 'group';
     el.innerHTML = `<div class="ghead"></div><div class="items"></div>`;
-    el.querySelector('.ghead').textContent = res.ref ? L.matches : L.group(gi + 1, members.length);
+    el.querySelector('.ghead').textContent = isRef ? L.matches : L.group(gi + 1, members.length);
     const items = el.querySelector('.items');
     members.forEach((m, mi) => {
       const name = baseName(m.path);
@@ -362,7 +411,7 @@ function showResult(res) {
         <label class="pick"><input type="checkbox" ${m.sel ? 'checked' : ''}> ${L.select}</label>
         <div class="meta"><div class="name"></div><div class="path"></div>
         ${m.kind === 'video' ? '<span class="tag vid">Video</span>' : ''}
-        ${mi === 0 && !res.ref ? `<span class="tag big">${L.largest}</span>` : ''}
+        ${mi === 0 && !isRef ? `<span class="tag big">${L.largest}</span>` : ''}
         ${res.similar && !m.same ? `<span class="tag sim">${L.simTag}</span>` : ''}
         ${m.moved ? `<span class="tag mv">${L.movedTag}</span>` : ''}
         <div>${m.w}×${m.h} · ${fmtSize(m.size)} · ${fmtDate(m.mtime)}</div></div>
@@ -370,13 +419,14 @@ function showResult(res) {
       it.querySelector('.name').textContent = name;
       it.querySelector('.path').textContent = dir.replace(/([\\/])/g, '$1\u200b');   // break lines after slashes
       const cb = it.querySelector('.pick input');
-      cb.onchange = () => { m.sel = cb.checked; it.classList.toggle('sel', m.sel); drawBulk(); };
+      cb.onchange = () => { const twins = samePath(m.path); twins.forEach(x => x.sel = cb.checked);
+        if (twins.length > 1) showResult(lastResult); else { it.classList.toggle('sel', m.sel); drawBulk(); } };
       it.querySelector('img').onclick = () => { $('#zoom img').src = `/thumb?k=${m.thumb}`; $('#zoom').style.display = 'flex'; };
       it.querySelectorAll('.acts button').forEach(b => b.onclick = async () => {
         const a = b.dataset.a;
         if (a === 'trash' && !await ask(L.trashAsk(name), 'trash')) return;
         const r = await post('/' + a, {path: m.path});
-        if (r.error) alert(L.err[r.error] || r.error); else if (a === 'trash') { m.trashed = true; it.classList.add('gone'); drawBulk(); }
+        if (r.error) alert(L.err[r.error] || r.error); else if (a === 'trash') { samePath(m.path).forEach(x => { x.trashed = true; x.sel = false; }); showResult(lastResult); }
       });
       items.appendChild(it);
     });
@@ -411,7 +461,9 @@ function ask(text, key) {
 
 // ------------------------------------------------------------------ bulk actions
 const allCards = () => (lastResult && lastResult.groups || []).flat().filter(m => !m.trashed);
-const chosen = () => allCards().filter(m => m.sel);
+// with several search images one file can appear more than once: count and change it once
+const chosen = () => [...new Map(allCards().filter(m => m.sel).map(m => [m.path, m])).values()];
+const samePath = p => (lastResult && lastResult.groups || []).flat().filter(m => m.path === p);
 function drawBulk(msg) {
   const all = allCards(), n = chosen().length;
   $('#bulk').classList.toggle('on', all.length > 0);
@@ -420,7 +472,7 @@ function drawBulk(msg) {
   $('#btrash').textContent = L.bulkTrash(n); $('#bmove').textContent = L.bulkMove(n);
   $('#btrash').disabled = $('#bmove').disabled = !n;
   if (msg !== undefined) $('#bmsg').textContent = msg;
-  else if (!$('#bmsg').dataset.keep) $('#bmsg').textContent = lastResult && !lastResult.ref ? L.keepHint : '';
+  else if (!$('#bmsg').dataset.keep) $('#bmsg').textContent = lastResult && !lastResult.refs ? L.keepHint : '';
 }
 const setAll = v => { allCards().forEach(m => m.sel = v); showResult(lastResult); };
 $('#ball').onclick = () => setAll(true);
@@ -435,12 +487,10 @@ async function bulk(action) {
   $('#btrash').disabled = $('#bmove').disabled = true;
   const r = await post('/bulk', {action, paths: list.map(m => m.path), target});
   if (r.error) { alert(L.err[r.error] || r.error); return drawBulk(); }
-  const byPath = Object.fromEntries(list.map(m => [m.path, m]));
-  (r.done || []).forEach(d => {
-    const m = byPath[d.path]; if (!m) return;
+  (r.done || []).forEach(d => samePath(d.path).forEach(m => {
     if (action === 'trash') m.trashed = true; else { m.path = d.new; m.moved = true; }
     m.sel = false;
-  });
+  }));
   const msg = L.bulkDone(action, (r.done || []).length, target ? homeShort(target) : '') + ((r.failed || []).length ? L.bulkFail(r.failed.length) : '');
   $('#bmsg').dataset.keep = '1';
   showResult(lastResult); drawBulk(msg);
