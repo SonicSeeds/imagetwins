@@ -1,4 +1,4 @@
-# BildZwillinge (ImageTwins)
+# ImageTwins
 
 Findet Bilder und Video-Startbilder, die **gleich aussehen** – egal wie sie heißen, wie groß die Datei ist oder welches Format sie hat. Läuft komplett lokal. Oben rechts zwischen **EN** und **DE** umschalten.
 

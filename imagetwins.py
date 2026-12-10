@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ImageTwins (BildZwillinge) – finds images and video start frames that look the same.
+"""ImageTwins – finds images and video start frames that look the same.
 
 Starts a small local web server (127.0.0.1 only) and opens the UI in the
 browser. Works on macOS and Windows (Linux should work too).
