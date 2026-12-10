@@ -540,6 +540,7 @@ class H(BaseHTTPRequestHandler):
             s = {k: STATE[k] for k in ("running", "phase", "done", "total", "errors", "videosSkipped")}
             s["platform"] = "mac" if IS_MAC else "win" if IS_WIN else "linux"
             s["hasResult"] = STATE["result"] is not None
+            s["here"] = HERE
             return self.send(200, s)
         if u.path == "/result":
             return self.send(200, STATE["result"] or {})
@@ -670,9 +671,15 @@ def main():
         with open(PORT_FILE, encoding="utf-8") as f:
             port = int(f.read())
         import urllib.request
-        urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=1)
-        webbrowser.open(f"http://127.0.0.1:{port}/")
-        return
+        st = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=1))
+        if st.get("here") == HERE:
+            webbrowser.open(f"http://127.0.0.1:{port}/")
+            return
+        # an older copy from another folder (e.g. moved or renamed) -> stop it, start fresh
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/quit", data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=2)
+        time.sleep(0.5)
     except Exception:
         pass
     srv = Server(("127.0.0.1", 0), H)
