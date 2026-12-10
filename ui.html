@@ -38,7 +38,7 @@
   .item img{display:block;width:220px;height:165px;object-fit:contain;background:#e9e6e0;cursor:zoom-in}
   .meta{padding:8px 10px;font-size:12px}
   .name{font-weight:600;word-break:break-all;font-size:12.5px}
-  .path{color:var(--mute);word-break:break-all;margin:2px 0 4px}
+  .path{color:var(--mute);overflow-wrap:anywhere;margin:2px 0 4px}
   .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:5px;margin-right:4px;background:#ebe7e0}
   .tag.vid{background:#2b2b40;color:#fff}
   .tag.big{background:#d9ebe4;color:#1f5446}
@@ -355,7 +355,7 @@ function showResult(res) {
         <div>${m.w}×${m.h} · ${fmtSize(m.size)} · ${fmtDate(m.mtime)}</div></div>
         <div class="acts"><button data-a="reveal">${L.reveal[platform]}</button><button data-a="open">${L.open}</button><button class="del" data-a="trash">${L.trash[platform]}</button></div>`;
       it.querySelector('.name').textContent = name;
-      it.querySelector('.path').textContent = dir;
+      it.querySelector('.path').textContent = dir.replace(/([\\/])/g, '$1\u200b');   // break lines after slashes
       const cb = it.querySelector('.pick input');
       cb.onchange = () => { m.sel = cb.checked; it.classList.toggle('sel', m.sel); drawBulk(); };
       it.querySelector('img').onclick = () => { $('#zoom img').src = `/thumb?k=${m.thumb}`; $('#zoom').style.display = 'flex'; };
