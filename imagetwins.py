@@ -418,24 +418,28 @@ print(p or "")
 
 
 def pick(kind, de):
-    """Native dialog to choose a folder ('folder') or a file ('file'). Returns a path or None."""
+    """Native dialog to choose a folder ('folder' / 'target') or a file ('file'). Returns a path or None."""
+    if kind == "target":
+        title = "Zielordner wählen – dorthin werden die Dateien verschoben" if de \
+            else "Choose the destination folder for the files"
+    elif kind == "folder":
+        title = "Ordner zum Durchsuchen wählen" if de else "Choose a folder to search"
+    else:
+        title = "Welches Bild oder Video suchst du?" if de else "Which image or video are you looking for?"
     if IS_MAC:
-        if kind == "folder":
-            prompt = "Ordner zum Durchsuchen wählen" if de else "Choose a folder to search"
+        if kind in ("folder", "target"):
+            prompt = title
             code, out, _ = osa(f'POSIX path of (choose folder with prompt "{prompt}")')
             return out.rstrip("/") if code == 0 and out else None
-        prompt = "Welches Bild oder Video suchst du?" if de else "Which image or video are you looking for?"
-        code, out, _ = osa(f'POSIX path of (choose file with prompt "{prompt}" '
+        code, out, _ = osa(f'POSIX path of (choose file with prompt "{title}" '
                            'of type {"public.image", "public.movie"})')
         return out if code == 0 and out else None
     # Windows / Linux: tkinter dialog in its own process (Tk wants the main thread)
-    title = ("Ordner zum Durchsuchen wählen" if de else "Choose a folder to search") if kind == "folder" \
-        else ("Welches Bild oder Video suchst du?" if de else "Which image or video are you looking for?")
     exe = sys.executable
     if IS_WIN and exe.lower().endswith("pythonw.exe"):
         exe = exe[:-5] + ".exe"   # need stdout
         exe = exe if os.path.exists(exe) else sys.executable
-    r = run([exe, "-c", _TK_DIALOG, kind, title], capture_output=True, text=True)
+    r = run([exe, "-c", _TK_DIALOG, "file" if kind == "file" else "folder", title], capture_output=True, text=True)
     out = r.stdout.strip()
     return os.path.normpath(out) if out else None
 
@@ -482,6 +486,22 @@ def to_trash(path):
     return r.stderr.strip() or "trash failed" if r.returncode else None
 
 
+def move_to(path, target):
+    """Move a file into target; adds " (2)", " (3)" … if the name is taken. Returns the new path."""
+    base, ext = os.path.splitext(os.path.basename(path))
+    dest, i = os.path.join(target, base + ext), 2
+    while os.path.exists(dest):
+        dest, i = os.path.join(target, f"{base} ({i}){ext}"), i + 1
+    shutil.move(path, dest)
+    return dest
+
+
+def result_cards():
+    """All file cards of the current result, keyed by path (only these may be bulk-changed)."""
+    res = STATE["result"] or {}
+    return {c["path"]: c for g in res.get("groups", []) for c in g}
+
+
 # ---------------------------------------------------------------- http
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -513,6 +533,9 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/":
             with open(os.path.join(HERE, "ui.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
+        if u.path in ("/logo.png", "/favicon.ico"):
+            with open(os.path.join(HERE, "docs", "icon.png"), "rb") as f:
+                return self.send(200, f.read(), "image/png")
         if u.path == "/status":
             s = {k: STATE[k] for k in ("running", "phase", "done", "total", "errors", "videosSkipped")}
             s["platform"] = "mac" if IS_MAC else "win" if IS_WIN else "linux"
@@ -557,7 +580,8 @@ class H(BaseHTTPRequestHandler):
         if p == "/choosefile":
             return self.send(200, {"path": pick("file", data.get("lang") == "de")})
         if p == "/choose":
-            return self.send(200, {"path": pick("folder", data.get("lang") == "de")})
+            kind = "target" if data.get("target") else "folder"
+            return self.send(200, {"path": pick(kind, data.get("lang") == "de")})
         if p == "/scan":
             if STATE["running"]:
                 return self.send(409, {"error": "busy"})
@@ -585,6 +609,34 @@ class H(BaseHTTPRequestHandler):
                 if err:
                     return self.send(500, {"error": err})
             return self.send(200, {"ok": True})
+        if p == "/bulk":
+            # trash or move several result files at once
+            action, cards = data.get("action"), result_cards()
+            paths = [x for x in data.get("paths", []) if x in cards]
+            target = data.get("target") or ""
+            if action == "move" and not os.path.isdir(target):
+                return self.send(400, {"error": "nofolder"})
+            done, failed = [], []
+            for path in paths:
+                if not os.path.exists(path):
+                    failed.append({"path": path, "error": "gone"})
+                    continue
+                if action == "move" and os.path.dirname(os.path.realpath(path)) == os.path.realpath(target):
+                    done.append({"path": path, "new": path})   # already there
+                    continue
+                try:
+                    if action == "trash":
+                        err = to_trash(path)
+                        if err:
+                            raise OSError(err)
+                        done.append({"path": path})
+                    elif action == "move":
+                        new = move_to(path, target)
+                        cards[path]["path"] = new
+                        done.append({"path": path, "new": new})
+                except Exception as e:  # noqa
+                    failed.append({"path": path, "error": str(e)})
+            return self.send(200, {"done": done, "failed": failed})
         if p == "/ping":
             return self.send(200, {"ok": True})
         if p == "/quit":

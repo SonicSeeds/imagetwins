@@ -12,6 +12,7 @@ Works with photos and with the first frame of videos. Bilingual (English / Deuts
 - Matches across formats and sizes: a 6000 px PNG, a 1500 px JPG export and an MP4 whose first frame is that image all count as twins.
 - **Optional "similar" mode** also finds retouched, colour-graded or slightly cropped versions, with a strict ↔ loose slider.
 - For every hit: reveal in Finder / Explorer, open, or move to the Trash / Recycle Bin (never deleted for good).
+- Clean up in one go: tick the hits, then **Delete all** (to the Trash) or **Move all …** to a folder you choose. In duplicate mode the largest version of each group stays unticked, so one copy is always kept.
 - Nothing is uploaded anywhere: a tiny web server listens on `127.0.0.1` only and the UI opens in your browser.
 
 ## Quick start

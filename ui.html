@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>ImageTwins</title>
+<link rel="icon" href="/logo.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   :root{--bg:#f4f2ee;--card:#fff;--ink:#1d1d1f;--mute:#6e6b66;--line:#e3dfd8;--acc:#2f6b5a;--warn:#b4432f}
@@ -53,21 +54,34 @@
   .ref .pv{width:96px;height:72px;border-radius:8px;background:#e9e6e0 center/contain no-repeat;flex:0 0 96px;display:flex;align-items:center;justify-content:center;color:#a39d93;font-size:28px}
   .ref .txt{flex:1}
   .ref .txt b{display:block}
-  .ref .txt span{color:var(--mute);font-size:13px;word-break:break-all}
+  .ref .txt span{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
   .refhead{margin:14px 36px 0;display:flex;gap:16px;align-items:center;background:#eef3f1;border:1px solid #d6e3de;border-radius:14px;padding:12px 16px}
   .refhead img{width:120px;height:90px;object-fit:contain;background:#e9e6e0;border-radius:8px}
   .lang{position:absolute;top:26px;right:36px;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
   .lang button{font:inherit;font-size:12px;border:0;background:none;padding:5px 10px;cursor:pointer;color:var(--mute)}
   .lang button.on{background:var(--acc);color:#fff}
   header{position:relative}
+  .brand{display:flex;align-items:center;gap:16px;padding-right:110px}
+  .brand img{width:64px;height:64px;flex:0 0 64px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.12))}
+  .pick{position:absolute;top:8px;left:8px;background:rgba(255,255,255,.92);border-radius:7px;padding:3px 7px 3px 5px;font-size:11.5px;gap:5px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .pick input{margin:0;accent-color:var(--acc);width:15px;height:15px}
+  .item.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+  .item.moved .path{color:var(--acc)}
+  .tag.mv{background:#d9ebe4;color:#1f5446}
+  #bulk{position:sticky;bottom:0;margin:18px 0 0;padding:12px 36px;background:rgba(244,242,238,.96);border-top:1px solid var(--line);display:none;align-items:center;gap:12px;flex-wrap:wrap;z-index:5;backdrop-filter:blur(6px)}
+  #bulk.on{display:flex}
+  #bulk .cnt{font-weight:600;margin-right:4px}
+  #bulk .lnk{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer;padding:0 2px}
+  #bulk .sp{flex:1}
+  #bulk button.danger{color:#fff;background:var(--warn);border-color:var(--warn);font-weight:600}
+  #bulk button:disabled{opacity:.4;cursor:default}
   footer{margin:40px 36px;color:var(--mute);font-size:12px;display:flex;justify-content:space-between}
   footer button{font:inherit;font-size:12px;border:0;background:none;color:var(--mute);text-decoration:underline;cursor:pointer}
 </style>
 </head>
 <body>
 <header>
-  <h1 data-t="title"></h1>
-  <p data-t="tagline"></p>
+  <div class="brand"><img src="/logo.png" alt=""><div><h1 data-t="title"></h1><p data-t="tagline"></p></div></div>
   <div class="lang"><button data-lang="en">EN</button><button data-lang="de">DE</button></div>
 </header>
 
@@ -102,6 +116,14 @@
 
 <div id="summary"></div>
 <div id="groups"></div>
+<div id="bulk">
+  <span class="cnt" id="bcnt"></span>
+  <button class="lnk" id="ball"></button><button class="lnk" id="bnone"></button>
+  <span class="sp"></span>
+  <button class="btn" id="bmove"></button>
+  <button class="btn danger" id="btrash"></button>
+  <span id="bmsg" style="width:100%;font-size:13px;color:var(--mute)"></span>
+</div>
 <div id="zoom"><img></div>
 <footer><span id="foot"></span><button id="quit" data-t="quit"></button></footer>
 
@@ -141,6 +163,13 @@ const T = {
     largest: 'largest resolution', simTag: 'similar, not identical',
     reveal: {mac: 'Finder', win: 'Explorer', linux: 'Folder'}, open: 'Open', trash: {mac: 'Trash', win: 'Recycle Bin', linux: 'Trash'},
     trashAsk: name => `Move “${name}” to the trash?`,
+    select: 'select', selCount: n => `${n} selected`, selAll: 'select all', selNone: 'select none',
+    bulkTrash: n => `Delete all (${n})`, bulkMove: n => `Move all … (${n})`,
+    bulkTrashAsk: n => `Move ${n} ${n === 1 ? 'file' : 'files'} to the trash?\n\nYou can get them back from the trash at any time.`,
+    bulkMoveAsk: (n, dir) => `Move ${n} ${n === 1 ? 'file' : 'files'} to\n${dir}?`,
+    bulkDone: (a, n, dir) => a === 'trash' ? `${n} ${n === 1 ? 'file' : 'files'} moved to the trash.` : `${n} ${n === 1 ? 'file' : 'files'} moved to ${dir}.`,
+    bulkFail: n => ` ${n} could not be changed.`, movedTag: 'moved',
+    keepHint: 'The file with the largest resolution in each group is not selected, so one copy always stays.',
     foot: 'Runs only locally on this computer. “Trash” only moves files – nothing is deleted for good.',
     quit: 'Quit ImageTwins', quitDone: 'ImageTwins has quit. You can close this window.',
     locale: 'en-GB'
@@ -176,6 +205,13 @@ const T = {
     largest: 'größte Auflösung', simTag: 'ähnlich, nicht identisch',
     reveal: {mac: 'Finder', win: 'Explorer', linux: 'Ordner'}, open: 'Öffnen', trash: {mac: 'Papierkorb', win: 'Papierkorb', linux: 'Papierkorb'},
     trashAsk: name => `„${name}“ in den Papierkorb legen?`,
+    select: 'auswählen', selCount: n => `${n} ausgewählt`, selAll: 'alle auswählen', selNone: 'keine auswählen',
+    bulkTrash: n => `Alle löschen (${n})`, bulkMove: n => `Alle verschieben … (${n})`,
+    bulkTrashAsk: n => `${n} ${n === 1 ? 'Datei' : 'Dateien'} in den Papierkorb legen?\n\nDu kannst sie jederzeit aus dem Papierkorb zurückholen.`,
+    bulkMoveAsk: (n, dir) => `${n} ${n === 1 ? 'Datei' : 'Dateien'} verschieben nach\n${dir}?`,
+    bulkDone: (a, n, dir) => a === 'trash' ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} in den Papierkorb gelegt.` : `${n} ${n === 1 ? 'Datei' : 'Dateien'} verschoben nach ${dir}.`,
+    bulkFail: n => ` ${n} konnten nicht geändert werden.`, movedTag: 'verschoben',
+    keepHint: 'Die Datei mit der größten Auflösung jeder Gruppe ist nicht ausgewählt – so bleibt immer ein Exemplar übrig.',
     foot: 'Läuft nur lokal auf diesem Computer. „Papierkorb“ verschiebt nur – nichts wird endgültig gelöscht.',
     quit: 'ImageTwins beenden', quitDone: 'ImageTwins wurde beendet. Du kannst dieses Fenster schließen.',
     locale: 'de-DE'
@@ -251,7 +287,7 @@ document.addEventListener('drop', e => { e.preventDefault(); $('#ref').classList
 // ------------------------------------------------------------------ scan
 $('#go').onclick = async () => {
   if (!folders.length) { $('#status').textContent = L.addFirst; return; }
-  $('#groups').innerHTML = ''; $('#summary').textContent = ''; lastResult = null;
+  $('#groups').innerHTML = ''; $('#summary').textContent = ''; lastResult = null; delete $('#bmsg').dataset.keep; drawBulk();
   const r = await post('/scan', {folders, video: $('#video').checked, similar: $('#similar').checked,
     threshold: +$('#thr').value, minkb: $('#small').checked ? 15 : 0, ref: refPath});
   if (r.error) { $('#status').textContent = L.err[r.error] || r.error; return; }
@@ -284,6 +320,7 @@ const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3
 const fmtDate = t => new Date(t * 1000).toLocaleDateString(L.locale);
 
 function showResult(res) {
+  if (res !== lastResult) (res.groups || []).forEach(g => g.forEach((m, mi) => { if (m.sel === undefined) m.sel = !!res.ref || mi > 0; }));
   lastResult = res;
   const g = res.groups || [];
   const dupes = g.reduce((a, m) => a + m.length - 1, 0);
@@ -296,9 +333,9 @@ function showResult(res) {
     h.querySelector('.rh1').textContent = L.hits(n);
     h.querySelector('.rh2').textContent = L.refSub(res.scanned, baseName(res.ref.path));
     box.appendChild(h);
-    if (!n) return;
+    if (!n) return drawBulk();
   }
-  if (!g.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = L.none(res.similar, res.scanned); box.appendChild(e); return; }
+  if (!g.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = L.none(res.similar, res.scanned); box.appendChild(e); return drawBulk(); }
   g.forEach((members, gi) => {
     const el = document.createElement('div'); el.className = 'group';
     el.innerHTML = `<div class="ghead"></div><div class="items"></div>`;
@@ -307,28 +344,72 @@ function showResult(res) {
     members.forEach((m, mi) => {
       const name = baseName(m.path);
       const dir = homeShort(m.path.slice(0, -name.length - 1));
-      const it = document.createElement('div'); it.className = 'item' + (m.trashed ? ' gone' : '');
+      const it = document.createElement('div'); it.className = 'item' + (m.trashed ? ' gone' : '') + (m.sel && !m.trashed ? ' sel' : '') + (m.moved ? ' moved' : '');
       it.innerHTML = `<img loading="lazy" src="/thumb?k=${m.thumb}">
+        <label class="pick"><input type="checkbox" ${m.sel ? 'checked' : ''}> ${L.select}</label>
         <div class="meta"><div class="name"></div><div class="path"></div>
         ${m.kind === 'video' ? '<span class="tag vid">Video</span>' : ''}
         ${mi === 0 && !res.ref ? `<span class="tag big">${L.largest}</span>` : ''}
         ${res.similar && !m.same ? `<span class="tag sim">${L.simTag}</span>` : ''}
+        ${m.moved ? `<span class="tag mv">${L.movedTag}</span>` : ''}
         <div>${m.w}×${m.h} · ${fmtSize(m.size)} · ${fmtDate(m.mtime)}</div></div>
         <div class="acts"><button data-a="reveal">${L.reveal[platform]}</button><button data-a="open">${L.open}</button><button class="del" data-a="trash">${L.trash[platform]}</button></div>`;
       it.querySelector('.name').textContent = name;
       it.querySelector('.path').textContent = dir;
+      const cb = it.querySelector('.pick input');
+      cb.onchange = () => { m.sel = cb.checked; it.classList.toggle('sel', m.sel); drawBulk(); };
       it.querySelector('img').onclick = () => { $('#zoom img').src = `/thumb?k=${m.thumb}`; $('#zoom').style.display = 'flex'; };
       it.querySelectorAll('.acts button').forEach(b => b.onclick = async () => {
         const a = b.dataset.a;
         if (a === 'trash' && !confirm(L.trashAsk(name))) return;
         const r = await post('/' + a, {path: m.path});
-        if (r.error) alert(L.err[r.error] || r.error); else if (a === 'trash') { m.trashed = true; it.classList.add('gone'); }
+        if (r.error) alert(L.err[r.error] || r.error); else if (a === 'trash') { m.trashed = true; it.classList.add('gone'); drawBulk(); }
       });
       items.appendChild(it);
     });
     box.appendChild(el);
   });
+  drawBulk();
 }
+
+// ------------------------------------------------------------------ bulk actions
+const allCards = () => (lastResult && lastResult.groups || []).flat().filter(m => !m.trashed);
+const chosen = () => allCards().filter(m => m.sel);
+function drawBulk(msg) {
+  const all = allCards(), n = chosen().length;
+  $('#bulk').classList.toggle('on', all.length > 0);
+  $('#bcnt').textContent = L.selCount(n);
+  $('#ball').textContent = L.selAll; $('#bnone').textContent = L.selNone;
+  $('#btrash').textContent = L.bulkTrash(n); $('#bmove').textContent = L.bulkMove(n);
+  $('#btrash').disabled = $('#bmove').disabled = !n;
+  if (msg !== undefined) $('#bmsg').textContent = msg;
+  else if (!$('#bmsg').dataset.keep) $('#bmsg').textContent = lastResult && !lastResult.ref ? L.keepHint : '';
+}
+const setAll = v => { allCards().forEach(m => m.sel = v); showResult(lastResult); };
+$('#ball').onclick = () => setAll(true);
+$('#bnone').onclick = () => setAll(false);
+async function bulk(action) {
+  const list = chosen(); if (!list.length) return;
+  let target = null;
+  if (action === 'move') {
+    target = (await post('/choose', {lang, target: true})).path;
+    if (!target || !confirm(L.bulkMoveAsk(list.length, homeShort(target)))) return;
+  } else if (!confirm(L.bulkTrashAsk(list.length))) return;
+  $('#btrash').disabled = $('#bmove').disabled = true;
+  const r = await post('/bulk', {action, paths: list.map(m => m.path), target});
+  if (r.error) { alert(L.err[r.error] || r.error); return drawBulk(); }
+  const byPath = Object.fromEntries(list.map(m => [m.path, m]));
+  (r.done || []).forEach(d => {
+    const m = byPath[d.path]; if (!m) return;
+    if (action === 'trash') m.trashed = true; else { m.path = d.new; m.moved = true; }
+    m.sel = false;
+  });
+  const msg = L.bulkDone(action, (r.done || []).length, target ? homeShort(target) : '') + ((r.failed || []).length ? L.bulkFail(r.failed.length) : '');
+  $('#bmsg').dataset.keep = '1';
+  showResult(lastResult); drawBulk(msg);
+}
+$('#btrash').onclick = () => bulk('trash');
+$('#bmove').onclick = () => bulk('move');
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 setInterval(() => post('/ping'), 60000);
 applyLang();
